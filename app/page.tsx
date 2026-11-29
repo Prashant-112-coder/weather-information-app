@@ -16,7 +16,7 @@ const weatherInfo = (code: number) => {
   if ([51, 53, 55, 56, 57].includes(code)) return ["Drizzle", "🌦️"];
   if ([61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return ["Rain", "🌧️"];
   if ([71, 73, 75, 77, 85, 86].includes(code)) return ["Snow", "❄️"];
-  if ([ thundercode = 95, 96, 99].includes(code)) return ["Thunderstorm", "⛈️"];
+  if ([95, 96, 99].includes(code)) return ["Thunderstorm", "⛈️"];
   return ["Changing conditions", "🌡️"];
 };
 const dayName = (date: string, index: number) => index === 0 ? "Today" : new Date(date + "T12:00:00").toLocaleDateString("en", { weekday: "short" });
@@ -61,11 +61,21 @@ export default function Home() {
     setLoading(true); setError("");
     navigator.geolocation.getCurrentPosition(async ({ coords }) => {
       try {
-        const res = await fetch(`https://geocoding-api.open-meteo.com/v1/reverse?latitude=${coords.latitude}&longitude=${coords.longitude}&language=en&format=json`);
-        const data = await res.json();
-        const city = data.results?.[0]?.name || data.results?.[0]?.admin1 || "My location";
-        await loadWeather(city);
-      } catch { setError("Could not detect your city. Search for it instead."); setLoading(false); }
+        const params = new URLSearchParams({
+          latitude: String(coords.latitude), longitude: String(coords.longitude),
+          current: "temperature_2m,relative_humidity_2m,apparent_temperature,is_day,precipitation,weather_code,wind_speed_10m",
+          daily: "weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max",
+          timezone: "auto", forecast_days: "5"
+        });
+        const res = await fetch(`https://api.open-meteo.com/v1/forecast?${params}`);
+        if (!res.ok) throw new Error("Could not retrieve weather for your location.");
+        const data: Weather = await res.json();
+        setPlace({ name: "Your location", latitude: coords.latitude, longitude: coords.longitude });
+        setWeather(data);
+        setQuery("Your location");
+        setLastUpdated(new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }));
+      } catch (e) { setError(e instanceof Error ? e.message : "Could not detect your location."); }
+      finally { setLoading(false); }
     }, () => { setError("Location permission was denied. You can search for a city instead."); setLoading(false); });
   };
 
